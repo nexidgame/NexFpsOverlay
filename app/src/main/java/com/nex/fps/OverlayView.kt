@@ -81,10 +81,7 @@ class OverlayView(context: Context) : View(context) {
     // ---- gaya bar panjang ---------------------------------------------------
     // Semua ukuran bar diukur dari screenshot HUD GameHub (layar 2408 px) dan dihitung dalam
     // "px acuan"; di layar lain diskalakan menurut sisi terpanjang layar.
-    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.MONOSPACE
-        style = Paint.Style.FILL_AND_STROKE
-    }
+    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE }
     private val barBg = Paint(Paint.ANTI_ALIAS_FLAG)
     private val barBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val barSep = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -295,7 +292,7 @@ class OverlayView(context: Context) : View(context) {
         }
         if (showGraph) {
             if (items.isNotEmpty()) w += gap
-            w += 182f * k
+            w += 185f * k
         }
         return intArrayOf(ceil(w.toDouble()).toInt(), ceil((58f * k).toDouble()).toInt())
     }
@@ -307,7 +304,6 @@ class OverlayView(context: Context) : View(context) {
         val h = height.toFloat()
         val k = refK * scale
         barPaint.textSize = 28.5f * k
-        barPaint.strokeWidth = 0.6f * k
         val cw = barPaint.measureText("0")
         val gap = 17.2f * k
         val radius = 15f * k
@@ -319,8 +315,8 @@ class OverlayView(context: Context) : View(context) {
         barBorder.color = 0x2EFFFFFF
         c.drawRoundRect(bw / 2f, bw / 2f, w - bw / 2f, h - bw / 2f, radius - bw / 2f, radius - bw / 2f, barBorder)
 
-        barSep.color = 0x3AFFFFFF
-        val sepW = max(1f, 1.6f * k)
+        barSep.color = 0x44FFFFFF
+        val sepW = max(1f, 2f * k)
         val sepTop = 14f * k
         val sepBottom = 43f * k
         val base = 38f * k
@@ -331,14 +327,14 @@ class OverlayView(context: Context) : View(context) {
             c.drawText(item.label, x, base, barPaint)
             barPaint.color = item.valueColor
             c.drawText(item.value, x + (item.label.length + 1) * cw, base, barPaint)
-            val sepX = x + itemW + 5.7f * k
+            val sepX = x + itemW + 5.9f * k
             val last = i == items.size - 1
             if (!last || showGraph) {
                 c.drawRect(sepX - sepW / 2f, sepTop, sepX + sepW / 2f, sepBottom, barSep)
             }
             x += itemW + gap
         }
-        if (showGraph) drawGraph(c, x, 182f * k, k)
+        if (showGraph) drawGraph(c, x + 2f * k, 183f * k, k)
     }
 
     /** Grafik FPS: skala 0..60 (0..120 bila ada nilai di atas 60), data terbaru di kanan. */
@@ -348,7 +344,14 @@ class OverlayView(context: Context) : View(context) {
         val top = 19f * k
         val bottom = 54.5f * k
         val slots = 60
-        val data = snap.graph
+        val raw = snap.graph
+        // Rata-rata bergerak 5 titik: FPS 29/30 bergantian tidak membuat garis bergerigi.
+        val data = if (raw.size < 3) raw else List(raw.size) { i ->
+            val from = max(0, i - 4)
+            var sum = 0f
+            for (j in from..i) sum += raw[j]
+            sum / (i - from + 1)
+        }
         val maxV = if (data.any { it > 60f }) 120f else 60f
         val step = gw / (slots - 1)
         graphPath.reset()
