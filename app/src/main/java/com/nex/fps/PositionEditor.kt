@@ -39,8 +39,8 @@ class PositionEditor(
         fun dp(v: Float): Int = (v * d).toInt()
 
         val pv = OverlayView(themed)
-        pv.configure(cfg.showFps, cfg.showCpu, cfg.showGpu, cfg.showRam, cfg.style)
-        pv.update(SAMPLE_SNAPSHOT)
+        pv.configure(cfg.showFps, cfg.showCpu, cfg.showGpu, cfg.showRam, cfg.style, cfg.showPwr, cfg.showTemp, cfg.showBat, cfg.showGraph)
+        pv.update(if (cfg.style == OverlayConfig.STYLE_BAR) SAMPLE_BAR else SAMPLE_SNAPSHOT)
 
         val hint = TextView(themed)
         hint.text = "Geser panel ke posisi yang diinginkan, lalu tekan Simpan."
