@@ -245,8 +245,12 @@ class OverlayService : Service() {
         val base = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+        // Landscape: koordinat layar penuh (termasuk area poni) agar posisi Tengah benar-benar di tengah layar.
+        val land = scr[0] > scr[1]
         val flags = if (free) {
             base or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN   // dapat disentuh, koordinat layar penuh
+        } else if (land) {
+            base or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         } else {
             base or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE      // tembus sentuhan
         }
@@ -257,6 +261,22 @@ class OverlayService : Service() {
             flags,
             PixelFormat.TRANSLUCENT
         )
+        if (free || land) {
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        val topY = if (cfg.style == OverlayConfig.STYLE_BAR) 0 else dp(6f)
+        if (!free && land) {
+            lp.gravity = Gravity.TOP or Gravity.START
+            lp.x = when (cfg.position) {
+                OverlayConfig.POS_CENTER -> max(0, (scr[0] - vw) / 2)
+                OverlayConfig.POS_RIGHT -> max(0, scr[0] - vw - dp(8f))
+                else -> dp(8f)
+            }
+            lp.y = topY
+            lp.alpha = 0.8f
+            lp.title = "NexFpsOverlay"
+            return lp
+        }
         when (cfg.position) {
             OverlayConfig.POS_FREE -> {
                 lp.gravity = Gravity.TOP or Gravity.START
