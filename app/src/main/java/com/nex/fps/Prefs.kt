@@ -14,9 +14,16 @@ data class OverlayConfig(
     val freeY: Float = 0.05f,   // posisi bebas: 0..1 dari ruang gerak vertikal
     val style: Int = STYLE_GAUGE,
     val apps: Set<String> = emptySet(),
-    val record: Boolean = true   // mode rekam riwayat sesi
+    val record: Boolean = true,  // mode rekam riwayat sesi
+    // Metrik tambahan, dipakai gaya STYLE_BAR
+    val showPwr: Boolean = true,    // daya (W) atau CHG saat dicas
+    val showTemp: Boolean = true,   // suhu CPU
+    val showBat: Boolean = true,    // suhu baterai
+    val showGraph: Boolean = true   // grafik frametime
 ) {
-    val anyMetric: Boolean get() = showFps || showCpu || showGpu || showRam
+    val anyMetric: Boolean
+        get() = showFps || showCpu || showGpu || showRam ||
+            (style == STYLE_BAR && (showPwr || showTemp || showBat || showGraph))
 
     companion object {
         const val POS_LEFT = 0      // kiri atas
@@ -26,6 +33,7 @@ data class OverlayConfig(
 
         const val STYLE_TEXT = 0    // teks saja
         const val STYLE_GAUGE = 1   // seperti gambar (lingkaran)
+        const val STYLE_BAR = 2     // bar panjang satu baris di tepi atas
     }
 }
 
@@ -41,9 +49,13 @@ class Prefs(context: Context) {
         position = sp.getInt(K_POS, OverlayConfig.POS_LEFT).coerceIn(0, 3),
         freeX = sp.getFloat(K_FX, 0.5f).coerceIn(0f, 1f),
         freeY = sp.getFloat(K_FY, 0.05f).coerceIn(0f, 1f),
-        style = sp.getInt(K_STYLE, OverlayConfig.STYLE_GAUGE).coerceIn(0, 1),
+        style = sp.getInt(K_STYLE, OverlayConfig.STYLE_GAUGE).coerceIn(0, 2),
         apps = HashSet(sp.getStringSet(K_APPS, emptySet()) ?: emptySet()),
-        record = sp.getBoolean(K_REC, true)
+        record = sp.getBoolean(K_REC, true),
+        showPwr = sp.getBoolean(K_PWR, true),
+        showTemp = sp.getBoolean(K_TEMP, true),
+        showBat = sp.getBoolean(K_BAT, true),
+        showGraph = sp.getBoolean(K_GRAPH, true)
     )
 
     fun save(c: OverlayConfig) {
@@ -58,6 +70,10 @@ class Prefs(context: Context) {
             .putInt(K_STYLE, c.style)
             .putStringSet(K_APPS, HashSet(c.apps))
             .putBoolean(K_REC, c.record)
+            .putBoolean(K_PWR, c.showPwr)
+            .putBoolean(K_TEMP, c.showTemp)
+            .putBoolean(K_BAT, c.showBat)
+            .putBoolean(K_GRAPH, c.showGraph)
             .apply()
     }
 
@@ -81,5 +97,9 @@ class Prefs(context: Context) {
         const val K_STYLE = "style"
         const val K_APPS = "apps"
         const val K_REC = "record"
+        const val K_PWR = "show_pwr"
+        const val K_TEMP = "show_temp"
+        const val K_BAT = "show_bat"
+        const val K_GRAPH = "show_graph"
     }
 }
