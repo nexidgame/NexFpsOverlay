@@ -144,13 +144,14 @@ class OverlayService : Service() {
             return
         }
         val v = view ?: createView()
-        v.configure(cfg.showFps, cfg.showCpu, cfg.showGpu, cfg.showRam, cfg.style)
+        v.configure(cfg.showFps, cfg.showCpu, cfg.showGpu, cfg.showRam, cfg.style, cfg.showPwr, cfg.showTemp, cfg.showBat, cfg.showGraph)
 
+        v.update(t.data)
         val size = measured(v)
         val scr = screenSize()
         lastSize = size
         lastScr = scr
-        val key = "${cfg.position}|${cfg.freeX}|${cfg.freeY}|${scr[0]}x${scr[1]}|${size[0]}x${size[1]}"
+        val key = "${cfg.style}|${cfg.position}|${cfg.freeX}|${cfg.freeY}|${scr[0]}x${scr[1]}|${size[0]}x${size[1]}"
         if (!shown) {
             val lp = params(cfg, size[0], size[1], scr)
             try {
@@ -170,7 +171,6 @@ class OverlayService : Service() {
             } catch (e: Exception) {
             }
         }
-        v.update(t.data)
     }
 
     private fun createView(): OverlayView {
@@ -265,17 +265,17 @@ class OverlayService : Service() {
             OverlayConfig.POS_CENTER -> {
                 lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 lp.x = 0
-                lp.y = dp(6f)
+                lp.y = if (cfg.style == OverlayConfig.STYLE_BAR) 0 else dp(6f)
             }
             OverlayConfig.POS_RIGHT -> {
                 lp.gravity = Gravity.TOP or Gravity.END
                 lp.x = dp(8f)
-                lp.y = dp(6f)
+                lp.y = if (cfg.style == OverlayConfig.STYLE_BAR) 0 else dp(6f)
             }
             else -> {
                 lp.gravity = Gravity.TOP or Gravity.START
                 lp.x = dp(8f)
-                lp.y = dp(6f)
+                lp.y = if (cfg.style == OverlayConfig.STYLE_BAR) 0 else dp(6f)
             }
         }
         // Android 12+: sentuhan hanya diteruskan ke aplikasi di bawah bila opasitas jendela <= 0.8.
