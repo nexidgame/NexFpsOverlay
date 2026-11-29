@@ -13,13 +13,22 @@ data class Snapshot(
     val tempC: Float = -1f,     // suhu CPU (zona termal tertinggi), derajat Celsius
     val gpuTempC: Float = -1f,  // suhu GPU, derajat Celsius
     val batTempC: Float = -1f,  // suhu baterai, derajat Celsius
-    val powerW: Float = -1f     // daya perangkat dari arus x tegangan baterai, Watt
+    val powerW: Float = -1f,    // daya perangkat dari arus x tegangan baterai, Watt
+    val charging: Boolean = false,          // charger terpasang (HUD menampilkan CHG)
+    val graph: List<Float> = emptyList()    // FPS tiap detik (maks. 60 titik) untuk grafik
 )
 
 /** Data contoh untuk pratinjau di aplikasi dan editor posisi. */
 val SAMPLE_SNAPSHOT = Snapshot(
     fps = 60, cpuPct = 16, cpuMhz = 902, gpuPct = 57, gpuMhz = 612,
     ramPct = 75, ramUsedMb = 2810, resP = 1080
+)
+
+/** Contoh data untuk pratinjau gaya bar panjang. */
+val SAMPLE_BAR = SAMPLE_SNAPSHOT.copy(
+    fps = 29, cpuPct = 73, gpuPct = 49, ramPct = 74,
+    powerW = 3.7f, tempC = 62.9f, batTempC = 33.0f,
+    graph = List(60) { 29f }
 )
 
 /** Fungsi pengurai murni (tanpa Android) untuk keluaran perintah shell. */
