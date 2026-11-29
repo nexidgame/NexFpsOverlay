@@ -147,8 +147,9 @@ class OverlayService : Service() {
         v.configure(cfg.showFps, cfg.showCpu, cfg.showGpu, cfg.showRam, cfg.style, cfg.showPwr, cfg.showTemp, cfg.showBat, cfg.showGraph)
 
         v.update(t.data)
-        val size = measured(v)
         val scr = screenSize()
+        v.limitWidth(scr[0] - dp(8f) * 2)
+        val size = measured(v)
         lastSize = size
         lastScr = scr
         val key = "${cfg.style}|${cfg.position}|${cfg.freeX}|${cfg.freeY}|${scr[0]}x${scr[1]}|${size[0]}x${size[1]}"

@@ -9,6 +9,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.View
+import android.view.WindowManager
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.max
@@ -92,8 +93,15 @@ class OverlayView(context: Context) : View(context) {
     private val graphPath = Path()
     private var previewMode = false   // true = pratinjau di aplikasi (tanpa alpha jendela 0,8)
     private val refK: Float by lazy {
+        // Sisi terpanjang layar fisik (bukan area aplikasi), agar skala sama di mode apa pun.
         val dm = resources.displayMetrics
-        max(dm.widthPixels, dm.heightPixels) / 2408f
+        val b = try {
+            (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).maximumWindowMetrics.bounds
+        } catch (e: Exception) {
+            null
+        }
+        val longSide = if (b != null) max(b.width(), b.height()) else max(dm.widthPixels, dm.heightPixels)
+        longSide / 2408f
     }
 
     // ---- data ------------------------------------------------------------
@@ -116,6 +124,18 @@ class OverlayView(context: Context) : View(context) {
         mode = styleMode
         requestLayout()
         invalidate()
+    }
+
+    /** Overlay asli: perkecil bar bila lebih lebar dari layar (mis. mode portrait). */
+    fun limitWidth(maxPx: Int) {
+        val target = if (mode == OverlayConfig.STYLE_BAR && maxPx > 0) {
+            min(1f, maxPx.toFloat() / barSize(1f)[0]).coerceAtLeast(0.3f)
+        } else 1f
+        if (target != scale) {
+            scale = target
+            requestLayout()
+            invalidate()
+        }
     }
 
     /** Pratinjau di aplikasi: perkecil gaya bar bila lebih lebar dari ruang yang tersedia. */
@@ -359,7 +379,9 @@ class OverlayView(context: Context) : View(context) {
             OverlayConfig.STYLE_BAR -> barSize(scale)
             else -> gaugeSize()
         }
-        setMeasuredDimension(resolveSize(s[0], widthMeasureSpec), resolveSize(s[1], heightMeasureSpec))
+        // Ukuran dikembalikan apa adanya. resolveSize() membuat Android mengira bar muat di lebar
+        // dialog standar (~880 px) sehingga jendela overlay terpotong.
+        setMeasuredDimension(s[0], s[1])
     }
 
     // ---- gambar ----------------------------------------------------------
