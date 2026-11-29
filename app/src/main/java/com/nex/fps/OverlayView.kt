@@ -253,7 +253,7 @@ class OverlayView(context: Context) : View(context) {
     // ---- gaya bar: tata letak persis HUD GameHub ---------------------------------
     // Slot nilai: persen 4 karakter, FPS 3 karakter, suhu 6,8 karakter, PWR mengikuti panjang teks.
 
-    private class BarItem(val label: String, val value: String, val slot: Float, val labelColor: Int, val valueColor: Int)
+    private class BarItem(val label: String, val value: String, val slot: Float, val labelColor: Int, val valueColor: Int, val id: Int)
 
     /** Warna persis seperti di HUD GameHub (diukur dari screenshot). Jendela bar memakai alpha 1,0. */
     private fun tc(r: Int, g: Int, b: Int): Int = Color.rgb(r, g, b)
@@ -263,23 +263,33 @@ class OverlayView(context: Context) : View(context) {
     private fun barItems(): List<BarItem> {
         val value = tc(197, 197, 197)
         val l = ArrayList<BarItem>()
-        if (showGpu) l.add(BarItem("GPU", pctText(snap.gpuPct), 4f, tc(95, 219, 95), value))
-        if (showCpu) l.add(BarItem("CPU", pctText(snap.cpuPct), 4f, tc(217, 158, 16), value))
-        if (showRam) l.add(BarItem("RAM", pctText(snap.ramPct), 4f, tc(73, 174, 221), value))
+        if (showGpu) l.add(BarItem("GPU", pctText(snap.gpuPct), 4f, tc(95, 219, 95), value, 0))
+        if (showCpu) l.add(BarItem("CPU", pctText(snap.cpuPct), 4f, tc(217, 158, 16), value, 1))
+        if (showRam) l.add(BarItem("RAM", pctText(snap.ramPct), 4f, tc(73, 174, 221), value, 2))
         if (showPwr) {
             val purple = tc(174, 106, 220)
             if (snap.charging) {
-                l.add(BarItem("PWR", "CHG", 3f, purple, tc(41, 191, 48)))
+                l.add(BarItem("PWR", "CHG", 3f, purple, tc(41, 191, 48), 3))
             } else {
                 val t = if (snap.powerW < 0f) "--W" else String.format(Locale.US, "%.1fW", snap.powerW)
-                l.add(BarItem("PWR", t, t.length.toFloat(), purple, value))
+                l.add(BarItem("PWR", t, t.length.toFloat(), purple, value, 3))
             }
         }
-        if (showTemp) l.add(BarItem("CPU", tempText(snap.tempC), 6.95f, tc(214, 74, 74), value))
-        if (showBat) l.add(BarItem("Battery", tempText(snap.batTempC), 6.95f, tc(214, 74, 74), value))
-        if (showFps) l.add(BarItem("FPS", fpsText(), 3f, tc(223, 222, 78), value))
+        if (showTemp) l.add(BarItem("CPU", tempText(snap.tempC), 6.89f, tc(214, 74, 74), value, 4))
+        if (showBat) l.add(BarItem("Battery", tempText(snap.batTempC), 6.83f, tc(214, 74, 74), value, 5))
+        if (showFps) l.add(BarItem("FPS", fpsText(), 3f, tc(223, 222, 78), value, 6))
         return l
     }
+
+    // Offset garis pemisah per item (px acuan, dihitung dari ujung slot nilai), urutan: GPU, CPU, RAM, PWR, CPU suhu, Battery, FPS.
+    private val sepOffsets = floatArrayOf(6.2f, 6.2f, 8.2f, 7.8f, 5.7f, 7.0f, 9.1f)
+    private val padLeft = 25.0f      // jarak kiri bar ke huruf pertama
+    private val padRight = 21.9f     // jarak grafik ke tepi kanan bar
+    private val pwrExtraGap = 2.0f   // jarak tambahan setelah PWR (seperti GameHub)
+    private val graphGap = 2.0f      // jarak tambahan sebelum grafik
+    private val graphWidth = 184f
+    private val valueShift = 2.5f    // nilai angka digeser sedikit ke kanan dari labelnya
+    private val valueSpacing = -1.0f // GameHub merenggangkan angka 1 px lebih rapat dari label
 
     private fun barSize(sc: Float): IntArray {
         val items = barItems()
@@ -288,14 +298,15 @@ class OverlayView(context: Context) : View(context) {
         barPaint.textSize = 28.5f * k
         val cw = barPaint.measureText("0")
         val gap = 17.2f * k
-        var w = 24.3f * k * 2
+        var w = (padLeft + padRight) * k
         for ((i, item) in items.withIndex()) {
             if (i > 0) w += gap
+            if (item.id == 3 && (i < items.size - 1 || showGraph)) w += pwrExtraGap * k
             w += (item.label.length + 1 + item.slot) * cw
         }
         if (showGraph) {
-            if (items.isNotEmpty()) w += gap
-            w += 182f * k
+            if (items.isNotEmpty()) w += gap + graphGap * k
+            w += graphWidth * k
         }
         return intArrayOf(ceil(w.toDouble()).toInt(), ceil((58f * k).toDouble()).toInt())
     }
@@ -324,21 +335,26 @@ class OverlayView(context: Context) : View(context) {
         val sepTop = 14f * k
         val sepBottom = 43f * k
         val base = 38f * k
-        var x = 24.3f * k
+        var x = padLeft * k
         for ((i, item) in items.withIndex()) {
             val itemW = (item.label.length + 1 + item.slot) * cw
+            barPaint.letterSpacing = 0f
             barPaint.color = item.labelColor
             c.drawText(item.label, x, base, barPaint)
+            // Angka: sedikit lebih rapat antar-karakter dan lebih ke kanan, seperti HUD GameHub.
+            barPaint.letterSpacing = valueSpacing / 28.5f
             barPaint.color = item.valueColor
-            c.drawText(item.value, x + (item.label.length + 1) * cw, base, barPaint)
-            val sepX = x + itemW + 5.7f * k
+            c.drawText(item.value, x + (item.label.length + 1) * cw + valueShift * k, base, barPaint)
+            barPaint.letterSpacing = 0f
+            val sepX = x + itemW + sepOffsets[item.id.coerceIn(0, 6)] * k
             val last = i == items.size - 1
             if (!last || showGraph) {
                 c.drawRect(sepX - sepW / 2f, sepTop, sepX + sepW / 2f, sepBottom, barSep)
             }
             x += itemW + gap
+            if (item.id == 3) x += pwrExtraGap * k
         }
-        if (showGraph) drawGraph(c, x, 182f * k, k)
+        if (showGraph) drawGraph(c, x + graphGap * k, graphWidth * k, k)
     }
 
     /** Grafik FPS: skala 0..60 (0..120 bila ada nilai di atas 60), data terbaru di kanan. */
