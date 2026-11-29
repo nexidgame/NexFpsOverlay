@@ -81,7 +81,10 @@ class OverlayView(context: Context) : View(context) {
     // ---- gaya bar panjang ---------------------------------------------------
     // Semua ukuran bar diukur dari screenshot HUD GameHub (layar 2408 px) dan dihitung dalam
     // "px acuan"; di layar lain diskalakan menurut sisi terpanjang layar.
-    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE }
+    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.MONOSPACE
+        style = Paint.Style.FILL_AND_STROKE
+    }
     private val barBg = Paint(Paint.ANTI_ALIAS_FLAG)
     private val barBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val barSep = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -252,36 +255,29 @@ class OverlayView(context: Context) : View(context) {
 
     private class BarItem(val label: String, val value: String, val slot: Float, val labelColor: Int, val valueColor: Int)
 
-    /**
-     * Warna target (seperti terlihat di layar). Jendela overlay memakai alpha 0,8 agar sentuhan
-     * tembus, jadi warna digambar sedikit lebih terang supaya hasil akhirnya sama dengan target.
-     */
-    private fun tc(r: Int, g: Int, b: Int): Int {
-        if (previewMode) return Color.rgb(r, g, b)
-        fun f(v: Int): Int = ((v - 6) / 0.8f).toInt().coerceIn(0, 255)
-        return Color.rgb(f(r), f(g), f(b))
-    }
+    /** Warna persis seperti di HUD GameHub (diukur dari screenshot). Jendela bar memakai alpha 1,0. */
+    private fun tc(r: Int, g: Int, b: Int): Int = Color.rgb(r, g, b)
 
     private fun tempText(c: Float) = if (c < 0f) "--" else String.format(Locale.US, "%.1f\u00B0C", c)
 
     private fun barItems(): List<BarItem> {
-        val value = tc(198, 198, 198)
+        val value = tc(197, 197, 197)
         val l = ArrayList<BarItem>()
-        if (showGpu) l.add(BarItem("GPU", pctText(snap.gpuPct), 4f, tc(122, 214, 122), value))
-        if (showCpu) l.add(BarItem("CPU", pctText(snap.cpuPct), 4f, tc(212, 160, 64), value))
-        if (showRam) l.add(BarItem("RAM", pctText(snap.ramPct), 4f, tc(80, 176, 222), value))
+        if (showGpu) l.add(BarItem("GPU", pctText(snap.gpuPct), 4f, tc(95, 219, 95), value))
+        if (showCpu) l.add(BarItem("CPU", pctText(snap.cpuPct), 4f, tc(217, 158, 16), value))
+        if (showRam) l.add(BarItem("RAM", pctText(snap.ramPct), 4f, tc(73, 174, 221), value))
         if (showPwr) {
-            val purple = tc(176, 110, 222)
+            val purple = tc(174, 106, 220)
             if (snap.charging) {
-                l.add(BarItem("PWR", "CHG", 3f, purple, tc(45, 200, 52)))
+                l.add(BarItem("PWR", "CHG", 3f, purple, tc(41, 191, 48)))
             } else {
                 val t = if (snap.powerW < 0f) "--W" else String.format(Locale.US, "%.1fW", snap.powerW)
                 l.add(BarItem("PWR", t, t.length.toFloat(), purple, value))
             }
         }
-        if (showTemp) l.add(BarItem("CPU", tempText(snap.tempC), 6.8f, tc(214, 76, 78), value))
-        if (showBat) l.add(BarItem("Battery", tempText(snap.batTempC), 6.8f, tc(214, 76, 78), value))
-        if (showFps) l.add(BarItem("FPS", fpsText(), 3f, tc(218, 218, 112), value))
+        if (showTemp) l.add(BarItem("CPU", tempText(snap.tempC), 6.95f, tc(214, 74, 74), value))
+        if (showBat) l.add(BarItem("Battery", tempText(snap.batTempC), 6.95f, tc(214, 74, 74), value))
+        if (showFps) l.add(BarItem("FPS", fpsText(), 3f, tc(223, 222, 78), value))
         return l
     }
 
@@ -311,18 +307,19 @@ class OverlayView(context: Context) : View(context) {
         val h = height.toFloat()
         val k = refK * scale
         barPaint.textSize = 28.5f * k
+        barPaint.strokeWidth = 0.6f * k
         val cw = barPaint.measureText("0")
         val gap = 17.2f * k
         val radius = 15f * k
 
-        barBg.color = if (previewMode) Color.argb(0xF0, 13, 13, 15) else Color.rgb(9, 9, 11)
+        barBg.color = Color.argb(0xD6, 10, 10, 13)
         c.drawRoundRect(0f, 0f, w, h, radius, radius, barBg)
         val bw = max(1f, 2f * k)
         barBorder.strokeWidth = bw
-        barBorder.color = if (previewMode) 0x30FFFFFF else 0x38FFFFFF
+        barBorder.color = 0x2EFFFFFF
         c.drawRoundRect(bw / 2f, bw / 2f, w - bw / 2f, h - bw / 2f, radius - bw / 2f, radius - bw / 2f, barBorder)
 
-        barSep.color = if (previewMode) 0x3AFFFFFF else 0x47FFFFFF
+        barSep.color = 0x3AFFFFFF
         val sepW = max(1f, 1.6f * k)
         val sepTop = 14f * k
         val sepBottom = 43f * k
@@ -347,7 +344,7 @@ class OverlayView(context: Context) : View(context) {
     /** Grafik FPS: skala 0..60 (0..120 bila ada nilai di atas 60), data terbaru di kanan. */
     private fun drawGraph(c: Canvas, left: Float, gw: Float, k: Float) {
         graphPaint.strokeWidth = max(1f, 4f * k)
-        graphPaint.color = tc(8, 214, 10)
+        graphPaint.color = tc(8, 218, 9)
         val top = 19f * k
         val bottom = 54.5f * k
         val slots = 60

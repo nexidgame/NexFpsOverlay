@@ -273,7 +273,7 @@ class OverlayService : Service() {
                 else -> dp(8f)
             }
             lp.y = topY
-            lp.alpha = 0.8f
+            lp.alpha = if (cfg.style == OverlayConfig.STYLE_BAR) 1f else 0.8f
             lp.title = "NexFpsOverlay"
             return lp
         }
@@ -300,7 +300,7 @@ class OverlayService : Service() {
             }
         }
         // Android 12+: sentuhan hanya diteruskan ke aplikasi di bawah bila opasitas jendela <= 0.8.
-        lp.alpha = 0.8f
+        lp.alpha = if (cfg.style == OverlayConfig.STYLE_BAR) 1f else 0.8f
         lp.title = "NexFpsOverlay"
         return lp
     }
