@@ -18,6 +18,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -75,6 +76,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -83,6 +85,7 @@ import androidx.core.graphics.drawable.toBitmap
 import com.nex.fps.OverlayConfig
 import com.nex.fps.OverlayService
 import com.nex.fps.OverlayView
+import com.nex.fps.SAMPLE_BAR
 import com.nex.fps.SAMPLE_SNAPSHOT
 import com.nex.fps.Prefs
 import com.nex.fps.Session
@@ -297,7 +300,7 @@ private fun TitleRow(title: String, sub: String, trailing: @Composable () -> Uni
 }
 
 @Composable
-private fun Chip(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun Chip(label: String, selected: Boolean, modifier: Modifier = Modifier, fontSize: TextUnit = 13.sp, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     Box(
         modifier
@@ -309,7 +312,7 @@ private fun Chip(label: String, selected: Boolean, modifier: Modifier = Modifier
         contentAlignment = Alignment.Center
     ) {
         Text(
-            label, color = if (selected) Color.White else GhMuted, fontSize = 13.sp,
+            label, color = if (selected) Color.White else GhMuted, fontSize = fontSize,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1
         )
     }
@@ -456,14 +459,26 @@ private fun MonitorTab(ui: UiState, actions: Actions) {
         // Metrik HUD (gaya "HUD Detailed Config")
         GhCardBox {
             Column {
-                val all = cfg.showFps && cfg.showCpu && cfg.showGpu && cfg.showRam
+                val bar = cfg.style == OverlayConfig.STYLE_BAR
+                val all = cfg.showFps && cfg.showCpu && cfg.showGpu && cfg.showRam &&
+                    (!bar || (cfg.showPwr && cfg.showTemp && cfg.showBat && cfg.showGraph))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Metrik HUD", color = GhText, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Text(
                         if (all) "Kosongkan" else "Pilih semua", color = GhCyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable { ui.update { c -> c.copy(showFps = !all, showCpu = !all, showGpu = !all, showRam = !all) } }
+                            .clickable {
+                                ui.update { c ->
+                                    c.copy(
+                                        showFps = !all, showCpu = !all, showGpu = !all, showRam = !all,
+                                        showPwr = if (bar) !all else c.showPwr,
+                                        showTemp = if (bar) !all else c.showTemp,
+                                        showBat = if (bar) !all else c.showBat,
+                                        showGraph = if (bar) !all else c.showGraph
+                                    )
+                                }
+                            }
                             .padding(6.dp)
                     )
                 }
@@ -475,6 +490,17 @@ private fun MonitorTab(ui: UiState, actions: Actions) {
                 Row(Modifier.fillMaxWidth()) {
                     CheckRow("GPU", cfg.showGpu, Modifier.weight(1f)) { ui.update { c -> c.copy(showGpu = !c.showGpu) } }
                     CheckRow("RAM", cfg.showRam, Modifier.weight(1f)) { ui.update { c -> c.copy(showRam = !c.showRam) } }
+                }
+                if (bar) {
+                    // Metrik tambahan khusus gaya Bar panjang
+                    Row(Modifier.fillMaxWidth()) {
+                        CheckRow("PWR", cfg.showPwr, Modifier.weight(1f)) { ui.update { c -> c.copy(showPwr = !c.showPwr) } }
+                        CheckRow("CPU °C", cfg.showTemp, Modifier.weight(1f)) { ui.update { c -> c.copy(showTemp = !c.showTemp) } }
+                    }
+                    Row(Modifier.fillMaxWidth()) {
+                        CheckRow("Battery", cfg.showBat, Modifier.weight(1f)) { ui.update { c -> c.copy(showBat = !c.showBat) } }
+                        CheckRow("Graph", cfg.showGraph, Modifier.weight(1f)) { ui.update { c -> c.copy(showGraph = !c.showGraph) } }
+                    }
                 }
             }
         }
@@ -492,8 +518,9 @@ private fun MonitorTab(ui: UiState, actions: Actions) {
                 Spacer(Modifier.height(2.dp))
                 Text("Gaya", color = GhText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Chip("Teks ringkas", cfg.style == OverlayConfig.STYLE_TEXT, Modifier.weight(1f)) { ui.update { c -> c.copy(style = OverlayConfig.STYLE_TEXT) } }
-                    Chip("Lingkaran", cfg.style == OverlayConfig.STYLE_GAUGE, Modifier.weight(1f)) { ui.update { c -> c.copy(style = OverlayConfig.STYLE_GAUGE) } }
+                    Chip("Teks ringkas", cfg.style == OverlayConfig.STYLE_TEXT, Modifier.weight(1f), fontSize = 12.sp) { ui.update { c -> c.copy(style = OverlayConfig.STYLE_TEXT) } }
+                    Chip("Lingkaran", cfg.style == OverlayConfig.STYLE_GAUGE, Modifier.weight(1f), fontSize = 12.sp) { ui.update { c -> c.copy(style = OverlayConfig.STYLE_GAUGE) } }
+                    Chip("Bar panjang", cfg.style == OverlayConfig.STYLE_BAR, Modifier.weight(1f), fontSize = 12.sp) { ui.update { c -> c.copy(style = OverlayConfig.STYLE_BAR) } }
                 }
             }
         }
@@ -506,12 +533,13 @@ private fun MonitorTab(ui: UiState, actions: Actions) {
 }
 
 @Composable
-private fun OverlayPreview(cfg: OverlayConfig, styleMode: Int) {
+private fun OverlayPreview(cfg: OverlayConfig, styleMode: Int, maxPx: Int) {
     AndroidView(
         factory = { c -> OverlayView(c) },
         update = { v ->
-            v.configure(cfg.showFps, cfg.showCpu, cfg.showGpu, cfg.showRam, styleMode)
-            v.update(SAMPLE_SNAPSHOT)
+            v.configure(cfg.showFps, cfg.showCpu, cfg.showGpu, cfg.showRam, styleMode, cfg.showPwr, cfg.showTemp, cfg.showBat, cfg.showGraph)
+            v.fitWidth(maxPx)
+            v.update(if (styleMode == OverlayConfig.STYLE_BAR) SAMPLE_BAR else SAMPLE_SNAPSHOT)
         }
     )
 }
@@ -534,7 +562,11 @@ private fun StylePreview(cfg: OverlayConfig) {
                 .background(Brush.linearGradient(listOf(Color(0xFF1C2638), Color(0xFF0D121B))))
                 .padding(vertical = 22.dp),
             contentAlignment = Alignment.Center
-        ) { OverlayPreview(cfg, cfg.style) }
+        ) {
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                OverlayPreview(cfg, cfg.style, constraints.maxWidth)
+            }
+        }
         Text(
             "Pratinjau", color = GhMuted, fontSize = 10.sp,
             modifier = Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 6.dp)
