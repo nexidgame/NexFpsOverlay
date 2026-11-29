@@ -282,7 +282,7 @@ class OverlayView(context: Context) : View(context) {
     }
 
     // Offset garis pemisah per item (px acuan, dihitung dari ujung slot nilai), urutan: GPU, CPU, RAM, PWR, CPU suhu, Battery, FPS.
-    private val sepOffsets = floatArrayOf(6.2f, 6.2f, 8.2f, 7.8f, 5.7f, 7.0f, 9.1f)
+    private val sepOffsets = floatArrayOf(6.2f, 6.2f, 8.2f, 9.6f, 7.0f, 7.0f, 9.1f)
     private val padLeft = 25.0f      // jarak kiri bar ke huruf pertama
     private val padRight = 21.9f     // jarak grafik ke tepi kanan bar
     private val pwrExtraGap = 2.0f   // jarak tambahan setelah PWR (seperti GameHub)
