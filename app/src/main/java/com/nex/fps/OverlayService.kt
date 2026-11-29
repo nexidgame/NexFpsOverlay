@@ -62,6 +62,7 @@ class OverlayService : Service() {
     private lateinit var prefs: Prefs
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
+    private var freeMode = false
     private lateinit var recorder: SessionRecorder
     private var view: OverlayView? = null
     private var shown = false
@@ -148,6 +149,7 @@ class OverlayService : Service() {
 
         v.update(t.data)
         val scr = screenSize()
+        freeMode = cfg.position == OverlayConfig.POS_FREE
         v.limitWidth(scr[0] - dp(8f) * 2)
         val size = measured(v)
         lastSize = size
@@ -184,6 +186,7 @@ class OverlayService : Service() {
 
     /** Geser panel dengan jari; posisi disimpan sebagai pecahan layar saat jari diangkat. */
     private fun onDragTouch(e: MotionEvent): Boolean {
+        if (!freeMode) return false   // posisi Kiri/Tengah/Kanan tidak bisa digeser
         val lp = currentLp ?: return false
         val v = view ?: return false
         when (e.actionMasked) {
@@ -247,12 +250,17 @@ class OverlayService : Service() {
             WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
         // Landscape: koordinat layar penuh (termasuk area poni) agar posisi Tengah benar-benar di tengah layar.
         val land = scr[0] > scr[1]
+        // Android 12+ membatasi opasitas jendela overlay yang NOT_TOUCHABLE hingga 0,8 (warna jadi pucat).
+        // Gaya bar memakai jendela biasa (seperti mode Bebas) agar alpha 1,0 berlaku di semua posisi;
+        // area bar menerima sentuhan, bagian layar lainnya tetap diteruskan ke game.
+        val bar = cfg.style == OverlayConfig.STYLE_BAR
+        val noTouch = if (bar) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         val flags = if (free) {
             base or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN   // dapat disentuh, koordinat layar penuh
         } else if (land) {
-            base or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            base or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or noTouch
         } else {
-            base or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE      // tembus sentuhan
+            base or noTouch      // tembus sentuhan (kecuali gaya bar)
         }
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
