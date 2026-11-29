@@ -39,6 +39,7 @@ class Sampler(private val ctx: Context) {
     private var prevCpu: Parsers.CpuTimes? = null
 
     private var lastFrameNs = 0L
+    private val graphBuf = ArrayDeque<Float>()
     private var zones: Pair<Set<String>, Set<String>>? = null   // (zona CPU, zona GPU); null = belum dibaca
     private val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
 
@@ -51,11 +52,15 @@ class Sampler(private val ctx: Context) {
         prevCpu = null
         nullForeground = 0
         lastFrameNs = 0L
+        graphBuf.clear()
     }
 
     fun tick(cfg0: OverlayConfig): Tick {
         // Mode rekam butuh data frame walau FPS tidak ditampilkan di overlay.
-        val cfg = if (cfg0.record && !cfg0.showFps) cfg0.copy(showFps = true) else cfg0
+        val bar = cfg0.style == OverlayConfig.STYLE_BAR
+        val needTherm = cfg0.record || (bar && (cfg0.showPwr || cfg0.showTemp || cfg0.showBat))
+        val needGraph = bar && cfg0.showGraph
+        val cfg = if ((cfg0.record || needGraph) && !cfg0.showFps) cfg0.copy(showFps = true) else cfg0
         if (!ShizukuHelper.isConnected) {
             ShizukuHelper.bindIfPossible()
             reset()
@@ -72,7 +77,7 @@ class Sampler(private val ctx: Context) {
                 cmd.append("echo '#FREQ'\ncat /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq 2>/dev/null\n")
             }
             if (cfg.showGpu && gpuScript.isNotEmpty()) cmd.append(gpuScript).append('\n')
-            if (cfg.record) {
+            if (needTherm) {
                 cmd.append("echo '#PWR'\n")
                 cmd.append("echo \"I:$(cat /sys/class/power_supply/battery/current_now 2>/dev/null)\"\n")
                 cmd.append("echo \"V:$(cat /sys/class/power_supply/battery/voltage_now 2>/dev/null)\"\n")
@@ -156,7 +161,8 @@ class Sampler(private val ctx: Context) {
         var gpuTempC = -1f
         var batTempC = -1f
         var powerW = -1f
-        if (cfg.record) {
+        var charging = false
+        if (needTherm) {
             var z = zones
             if (z == null) {
                 val types = Parsers.parseKeyed(sec["TZT"] ?: emptyList())
@@ -171,8 +177,14 @@ class Sampler(private val ctx: Context) {
                 gpuTempC = Parsers.maxTempC(z.second.mapNotNull { tmap[it] })
             }
             val pb = readPower(sec["PWR"] ?: emptyList())
-            powerW = pb.first
-            batTempC = pb.second
+            powerW = pb.power
+            batTempC = pb.batt
+            charging = pb.charging
+        }
+
+        if (needGraph && fps >= 0) {
+            graphBuf.addLast(fps.toFloat())
+            if (graphBuf.size > 60) graphBuf.removeFirst()
         }
 
         return Tick(
@@ -181,7 +193,8 @@ class Sampler(private val ctx: Context) {
                 fps = fps, cpuPct = cpuPct, cpuMhz = cpuMhz,
                 gpuPct = gpu.pct, gpuMhz = gpu.mhz,
                 ramPct = ramPct, ramUsedMb = ramMb, resP = resP,
-                tempC = tempC, gpuTempC = gpuTempC, batTempC = batTempC, powerW = powerW
+                tempC = tempC, gpuTempC = gpuTempC, batTempC = batTempC, powerW = powerW,
+                charging = charging, graph = if (needGraph) graphBuf.toList() else emptyList()
             ),
             fg, deltas
         )
@@ -220,8 +233,10 @@ class Sampler(private val ctx: Context) {
         return out.toLongArray()
     }
 
-    /** Daya perangkat (W) dari arus x tegangan baterai, dan suhu baterai. Cadangan: BatteryManager tanpa Shizuku. */
-    private fun readPower(pwr: List<String>): Pair<Float, Float> {
+    private class Pb(val power: Float, val batt: Float, val charging: Boolean)
+
+    /** Daya (W), suhu baterai, dan status charger. Cadangan: BatteryManager tanpa Shizuku. */
+    private fun readPower(pwr: List<String>): Pb {
         var cur = 0L
         var volt = 0L
         var batt = -1f
@@ -235,21 +250,20 @@ class Sampler(private val ctx: Context) {
             }
         }
         var power = Parsers.powerW(cur, volt)
-        if (power < 0f || batt < 0f) {
-            val i: Intent? = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-            if (i != null) {
-                if (batt < 0f) {
-                    val t = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1)
-                    if (t > 0) batt = t / 10f
-                }
-                if (power < 0f) {
-                    val mv = i.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1).toLong()
-                    val ua = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
-                    power = Parsers.powerW(ua, mv)
-                }
+        val i: Intent? = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val charging = i != null && i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+        if (i != null) {
+            if (batt < 0f) {
+                val t = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1)
+                if (t > 0) batt = t / 10f
+            }
+            if (power < 0f) {
+                val mv = i.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1).toLong()
+                val ua = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+                power = Parsers.powerW(ua, mv)
             }
         }
-        return Pair(power, batt)
+        return Pb(power, batt, charging)
     }
 
     private fun quote(s: String): String = "'" + s.replace("'", "'\\''") + "'"
