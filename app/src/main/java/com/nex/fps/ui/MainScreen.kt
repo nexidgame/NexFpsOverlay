@@ -14,7 +14,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +32,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -69,6 +70,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -645,8 +647,19 @@ private fun SetupCard(
 // Tab 2: Riwayat sesi (ringkasan, grafik, daftar maksimal 5)
 // ======================================================================
 
-private val GhViolet = Color(0xFFB388FF)
-private val GhOrange = Color(0xFFFF8A3D)
+// Warna tiap metrik (kartu ringkasan, grafik, dan pilihan).
+private val CAvgFps = Color(0xFF10B981)
+private val CMaxFps = Color(0xFF0EA5E9)
+private val CMinFps = Color(0xFF84CC16)
+private val CLowFps = Color(0xFF3B82F6)
+private val CSmooth = Color(0xFF8B5CF6)
+private val CVariance = Color(0xFFEC4899)
+private val CFrametime = Color(0xFFEAB308)
+private val CTemp = Color(0xFFEF4444)
+private val CPower = Color(0xFFF97316)
+
+/** Jumlah kartu ringkasan (digeser ke samping bila tidak muat). */
+private const val METRIC_COUNT = 9
 private val RefWhite = Color(0xCCFFFFFF)
 
 /** Satu tampilan grafik: judul, seri, nilai ringkasan (juga garis acuan) dan teks sekitarnya. */
@@ -667,29 +680,25 @@ private class Spec(
 )
 
 /**
- * m = kartu (0 FPS, 1 5% Low, 2 Frametime, 3 Suhu, 4 Daya); sub = pilihan di dalam kartu:
- * kartu 0: 0 AVG / 1 MAX / 2 MIN, kartu 2 (slider): 0 Frametime / 1 Smoothness / 2 Variance,
- * kartu 3: 0 CPU / 1 GPU / 2 BAT.
+ * m = kartu ringkasan, urut: 0 Avg FPS, 1 Max FPS, 2 Min FPS, 3 5% Low FPS, 4 FPS Smoothness,
+ * 5 Variance, 6 Frametime, 7 Max Temperature, 8 Avg Power.
+ * sub hanya dipakai kartu 7: 0 CPU / 1 GPU / 2 BAT.
  */
 private fun chartSpec(s: Session, m: Int, sub: Int): Spec = when (m) {
-    0 -> when (sub) {
-        1 -> Spec("Max FPS", "FPS tertinggi per detik", "fps", 0, true, GhBlue, s.fpsMax, s.maxFps, "Puncak ", RefWhite, "Terendah", "Puncak")
-        2 -> Spec("Min FPS", "FPS terendah per detik", "fps", 0, true, GhBlue, s.fpsMin, s.minFps, "Terendah ", RefWhite, "Terendah", "Tertinggi")
-        else -> Spec("Avg FPS", "FPS per detik", "fps", 0, true, GhBlue, s.fps, s.avgFps, "Rata-rata ", RefWhite, "Min", "Maks")
-    }
-    1 -> Spec("5% Low", "FPS per detik, garis = 5% Low", "fps", 0, true, GhAmber, s.fps, s.low5Fps, "5% Low ", GhAmber, "Min", "Maks")
-    2 -> when (sub) {
-        1 -> Spec("Smoothness", "FPS Smoothness (%)", "%", 0, true, GhOrange, s.smooth, s.avgSmooth, "Rata-rata ", RefWhite, "Min", "Maks", 100f)
-        2 -> Spec("Variance", "Variance (ms²)", "ms²", -1, true, GhViolet, s.variance, s.varianceAll, "Total ", RefWhite, "Min", "Maks")
-        else -> Spec("Frametime", "Frametime (ms)", "ms", 1, true, GhCyan, s.frameMs, s.avgFrameMs, "Rata-rata ", RefWhite, "Min", "Maks")
-    }
-    3 -> Spec(
-        "Max ${tempName(sub)}", "Suhu (°C)", "°C", 0, false, GhRed,
+    0 -> Spec("Avg FPS", "FPS per detik", "fps", 0, true, CAvgFps, s.fps, s.avgFps, "Rata-rata ", RefWhite, "Min", "Maks")
+    1 -> Spec("Max FPS", "FPS tertinggi per detik", "fps", 0, true, CMaxFps, s.fpsMax, s.maxFps, "Puncak ", RefWhite, "Terendah", "Puncak")
+    2 -> Spec("Min FPS", "FPS terendah per detik", "fps", 0, true, CMinFps, s.fpsMin, s.minFps, "Terendah ", RefWhite, "Terendah", "Tertinggi")
+    3 -> Spec("5% Low FPS", "FPS per detik, garis = 5% Low", "fps", 0, true, CLowFps, s.fps, s.low5Fps, "5% Low ", CLowFps, "Min", "Maks")
+    4 -> Spec("Smoothness", "FPS Smoothness (%)", "%", 0, true, CSmooth, s.smooth, s.avgSmooth, "Rata-rata ", RefWhite, "Min", "Maks", 100f)
+    5 -> Spec("Variance", "Variance (ms²)", "ms²", -1, true, CVariance, s.variance, s.varianceAll, "Total ", RefWhite, "Min", "Maks")
+    6 -> Spec("Frametime", "Frametime (ms)", "ms", 1, true, CFrametime, s.frameMs, s.avgFrameMs, "Rata-rata ", RefWhite, "Min", "Maks")
+    7 -> Spec(
+        "Max ${tempName(sub)}", "Suhu (°C)", "°C", 0, false, CTemp,
         when (sub) { 1 -> s.tempGpu; 2 -> s.tempBat; else -> s.temp },
         when (sub) { 1 -> s.maxTempGpu; 2 -> s.maxTempBat; else -> s.maxTemp },
         "Maks ", RefWhite, "Min", "Maks"
     )
-    else -> Spec("Avg Power", "Daya (Watt)", "W", 1, true, GhGreen, s.power, s.avgPower, "Rata-rata ", RefWhite, "Min", "Maks")
+    else -> Spec("Avg Power", "Daya (Watt)", "W", 1, true, CPower, s.power, s.avgPower, "Rata-rata ", RefWhite, "Min", "Maks")
 }
 
 private fun tempName(src: Int): String = when (src) { 1 -> "GPU"; 2 -> "BAT"; else -> "CPU" }
@@ -720,9 +729,7 @@ private fun HistoryTab(ui: UiState) {
     var selId by rememberSaveable { mutableStateOf(-1L) }
     var metric by rememberSaveable { mutableStateOf(0) }
     var tempSrc by rememberSaveable { mutableStateOf(0) }
-    var fpsSub by rememberSaveable { mutableStateOf(0) }
-    var ftPage by rememberSaveable { mutableStateOf(0) }
-    val subOf = { i: Int -> when (i) { 0 -> fpsSub; 2 -> ftPage; 3 -> tempSrc; else -> 0 } }
+    val subOf = { i: Int -> if (i == 7) tempSrc else 0 }
     var confirmClear by remember { mutableStateOf(false) }
     val sel = items.firstOrNull { it.id == selId } ?: items.firstOrNull()
 
@@ -768,19 +775,21 @@ private fun HistoryTab(ui: UiState) {
                 }
             }
         } else {
-            // 5 kartu ringkasan; ketuk untuk mengganti grafik
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (i in 0..4) {
-                    MetricTile(chartSpec(sel, i, subOf(i)), i == metric, Modifier.weight(1f)) { metric = i }
+            // 9 kartu ringkasan; ketuk untuk mengganti grafik, geser kiri-kanan bila tidak muat
+            // Lebar kartu sama seperti sebelumnya: 5 kartu muat satu layar (padding 16dp x2, jarak 6dp x4)
+            val tileW = ((LocalConfiguration.current.screenWidthDp - 32 - 4 * 6) / 5f).dp
+            val tileScroll = rememberScrollState()
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(tileScroll),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                for (i in 0 until METRIC_COUNT) {
+                    MetricTile(chartSpec(sel, i, subOf(i)), i == metric, Modifier.width(tileW)) { metric = i }
                 }
             }
             ChartCard(
                 sel, metric, subOf(metric),
-                { v ->
-                    if (metric == 0) fpsSub = v
-                    else if (metric == 2) ftPage = v
-                    else if (metric == 3) tempSrc = v
-                },
+                { v -> if (metric == 7) tempSrc = v },
                 Modifier.weight(1f)
             )
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -836,7 +845,7 @@ private fun MetricTile(spec: Spec, selected: Boolean, modifier: Modifier, onClic
         Spacer(Modifier.height(2.dp))
         Text(
             if (spec.value >= 0f) fmtV(spec.value, spec.decimals) else "–",
-            color = if (selected) spec.color else GhText, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1
+            color = spec.color, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1
         )
         Text(spec.unit, color = GhMuted, fontSize = 10.sp, maxLines = 1)
     }
@@ -847,34 +856,7 @@ private fun ChartCard(s: Session, metric: Int, sub: Int, onSub: (Int) -> Unit, m
     val spec = chartSpec(s, metric, sub)
     val values = spec.values
     var sel by remember(s.id, metric, sub) { mutableStateOf(-1) }
-    val chips: List<String> = when (metric) {
-        0 -> listOf("AVG", "MAX", "MIN")
-        3 -> listOf("CPU", "GPU", "BAT")
-        else -> emptyList()
-    }
-    val pager = metric == 2          // Frametime / Smoothness / Variance: geser kiri-kanan
-    val last = 2
-
-    // Area sentuh geser: header dan sumbu waktu. Grafiknya sendiri dipakai untuk melihat nilai.
-    val curSub by rememberUpdatedState(sub)
-    val curOnSub by rememberUpdatedState(onSub)
-    val swipe = if (pager) {
-        Modifier.pointerInput(Unit) {
-            var dx = 0f
-            detectHorizontalDragGestures(
-                onDragStart = { dx = 0f },
-                onDragEnd = {
-                    if (dx < -50f && curSub < last) curOnSub(curSub + 1)
-                    else if (dx > 50f && curSub > 0) curOnSub(curSub - 1)
-                },
-                onDragCancel = { },
-                onHorizontalDrag = { change, amount ->
-                    dx += amount
-                    change.consume()
-                }
-            )
-        }
-    } else Modifier
+    val chips: List<String> = if (metric == 7) listOf("CPU", "GPU", "BAT") else emptyList()
 
     val readout: String = if (values.isEmpty()) "" else {
         val idx = sel
@@ -888,21 +870,6 @@ private fun ChartCard(s: Session, metric: Int, sub: Int, onSub: (Int) -> Unit, m
 
     GhCardBox(modifier.heightIn(min = 120.dp)) {
         Column(Modifier.fillMaxSize()) {
-            if (pager) {
-                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    for (i in 0..last) {
-                        Box(
-                            Modifier
-                                .padding(horizontal = 3.dp)
-                                .height(6.dp)
-                                .width(if (i == sub) 16.dp else 6.dp)
-                                .clip(CircleShape)
-                                .background(if (i == sub) spec.color else Color(0xFF3A3A42))
-                                .clickable { onSub(i) }
-                        )
-                    }
-                }
-            }
             if (chips.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(spec.title, color = GhText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -920,7 +887,7 @@ private fun ChartCard(s: Session, metric: Int, sub: Int, onSub: (Int) -> Unit, m
                 }
             } else {
                 Row(
-                    Modifier.fillMaxWidth().then(swipe).heightIn(min = 32.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 32.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -935,9 +902,9 @@ private fun ChartCard(s: Session, metric: Int, sub: Int, onSub: (Int) -> Unit, m
             }
             Spacer(Modifier.height(6.dp))
             if (values.isEmpty()) {
-                Box(Modifier.weight(1f).fillMaxWidth().then(swipe), contentAlignment = Alignment.Center) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text(
-                        if (metric == 3) "Sensor suhu ${tempName(sub)} tidak tersedia." else "Data tidak tersedia (sesi lama atau sensor kosong).",
+                        if (metric == 7) "Sensor suhu ${tempName(sub)} tidak tersedia." else "Data tidak tersedia (sesi lama atau sensor kosong).",
                         color = GhMuted, fontSize = 13.sp, textAlign = TextAlign.Center
                     )
                 }
@@ -952,7 +919,7 @@ private fun ChartCard(s: Session, metric: Int, sub: Int, onSub: (Int) -> Unit, m
                 )
             }
             Row(
-                Modifier.fillMaxWidth().then(swipe).heightIn(min = 30.dp).padding(start = 34.dp),
+                Modifier.fillMaxWidth().heightIn(min = 30.dp).padding(start = 34.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (values.isNotEmpty()) {
