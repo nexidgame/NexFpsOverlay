@@ -845,7 +845,7 @@ private fun MetricTile(spec: Spec, selected: Boolean, modifier: Modifier, onClic
         Spacer(Modifier.height(2.dp))
         Text(
             if (spec.value >= 0f) fmtV(spec.value, spec.decimals) else "–",
-            color = spec.color, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1
+            color = if (selected) spec.color else GhText, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1
         )
         Text(spec.unit, color = GhMuted, fontSize = 10.sp, maxLines = 1)
     }
