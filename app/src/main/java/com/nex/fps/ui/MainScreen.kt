@@ -49,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -855,14 +856,16 @@ private fun ChartCard(s: Session, metric: Int, sub: Int, onSub: (Int) -> Unit, m
     val last = 2
 
     // Area sentuh geser: header dan sumbu waktu. Grafiknya sendiri dipakai untuk melihat nilai.
+    val curSub by rememberUpdatedState(sub)
+    val curOnSub by rememberUpdatedState(onSub)
     val swipe = if (pager) {
-        Modifier.pointerInput(sub) {
+        Modifier.pointerInput(Unit) {
             var dx = 0f
             detectHorizontalDragGestures(
                 onDragStart = { dx = 0f },
                 onDragEnd = {
-                    if (dx < -50f && sub < last) onSub(sub + 1)
-                    else if (dx > 50f && sub > 0) onSub(sub - 1)
+                    if (dx < -50f && curSub < last) curOnSub(curSub + 1)
+                    else if (dx > 50f && curSub > 0) curOnSub(curSub - 1)
                 },
                 onDragCancel = { },
                 onHorizontalDrag = { change, amount ->
@@ -1018,6 +1021,10 @@ private fun LineChart(
     val range = hi - lo
     val labelDecimals = if (range <= 6f) 1 else 0
 
+    // Callback terbaru: pointerInput hanya dimulai ulang saat jumlah titik berubah, jadi tanpa ini
+    // gesture memakai onSel lama (state lama) setelah kartu/pilihan diganti dan garis tidak muncul.
+    val curOnSel by rememberUpdatedState(onSel)
+
     Canvas(
         modifier.pointerInput(n) {
             val left = ChartLeft.toPx()
@@ -1029,9 +1036,9 @@ private fun LineChart(
             }
             awaitEachGesture {
                 val down = awaitFirstDown()
-                onSel(idx(down.position.x))
+                curOnSel(idx(down.position.x))
                 drag(down.id) { ch ->
-                    onSel(idx(ch.position.x))
+                    curOnSel(idx(ch.position.x))
                     ch.consume()
                 }
             }
