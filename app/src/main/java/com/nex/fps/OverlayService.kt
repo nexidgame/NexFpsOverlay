@@ -14,6 +14,8 @@ import android.os.IBinder
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.ViewConfiguration
+import android.widget.Toast
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -30,6 +32,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.hypot
 import kotlin.math.max
 
 /**
@@ -49,8 +52,14 @@ class OverlayService : Service() {
         private val _running = MutableStateFlow(false)
         val running: StateFlow<Boolean> = _running
 
-        fun start(context: Context) {
-            ContextCompat.startForegroundService(context, Intent(context, OverlayService::class.java))
+        const val EXTRA_BUBBLE = "com.nex.fps.extra.BUBBLE"
+
+        /** bubble = true: mode bubble mengambang (hasil tekan-tahan tombol Mulai). */
+        fun start(context: Context, bubble: Boolean = false) {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, OverlayService::class.java).putExtra(EXTRA_BUBBLE, bubble)
+            )
         }
 
         fun stop(context: Context) {
@@ -77,6 +86,19 @@ class OverlayService : Service() {
     private var downRawY = 0f
     private var startX = 0
     private var startY = 0
+
+    // mode bubble (tekan-tahan tombol Mulai)
+    private var bubbleMode = false
+    @Volatile private var bubbleRecording = false
+    @Volatile private var resetSampler = false
+    private val recLock = Any()
+    private var bubbleView: BubbleView? = null
+    private var bubbleLp: WindowManager.LayoutParams? = null
+    private var bubbleMoved = false
+    private var bubbleDownX = 0f
+    private var bubbleDownY = 0f
+    private var bubbleStartX = 0
+    private var bubbleStartY = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -113,27 +135,48 @@ class OverlayService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        bubbleMode = intent?.getBooleanExtra(EXTRA_BUBBLE, false) == true
+        bubbleRecording = false
         _running.value = true
+        if (bubbleMode) showBubble()
         startLoop()
         return START_NOT_STICKY
     }
 
     private fun startLoop() {
         job?.cancel()
-        val sampler = Sampler(applicationContext)
+        var sampler = Sampler(applicationContext)
         job = scope.launch {
             while (isActive) {
-                val cfg = prefs.load()
+                val loaded = prefs.load()
+                if (bubbleMode && !bubbleRecording) {
+                    // Mode bubble siaga: tidak mengukur, HUD tersembunyi.
+                    withContext(Dispatchers.Main) { hide() }
+                    delay(300L)
+                    continue
+                }
+                if (resetSampler) {
+                    resetSampler = false
+                    sampler = Sampler(applicationContext)
+                }
+                // Mode bubble: rekam selalu aktif selama bubble hijau.
+                val cfg = if (bubbleMode) loaded.copy(record = true) else loaded
                 val tick = try {
                     sampler.tick(cfg)
                 } catch (e: Exception) {
                     Sampler.Tick(false, false, Snapshot())
                 }
                 try {
-                    recorder.onTick(cfg, tick)
+                    if (bubbleMode) {
+                        synchronized(recLock) { if (bubbleRecording) recorder.onTick(cfg, tick) }
+                    } else {
+                        recorder.onTick(cfg, tick)
+                    }
                 } catch (e: Exception) {
                 }
-                withContext(Dispatchers.Main) { render(cfg, tick) }
+                withContext(Dispatchers.Main) {
+                    if (bubbleMode && !bubbleRecording) hide() else render(cfg, tick)
+                }
                 delay(if (tick.active) 1000L else 2000L)
             }
         }
@@ -173,6 +216,104 @@ class OverlayService : Service() {
                 lastKey = key
             } catch (e: Exception) {
             }
+        }
+    }
+
+    // ---- bubble mengambang ---------------------------------------------------
+
+    private fun showBubble() {
+        if (bubbleView != null) return
+        val v = BubbleView(this)
+        val size = dp(BubbleView.SIZE_DP)
+        val scr = screenSize()
+        val lp = WindowManager.LayoutParams(
+            size, size,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT
+        )
+        lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        lp.gravity = Gravity.TOP or Gravity.START
+        lp.x = (scr[0] - size) / 2     // tepat di tengah layar
+        lp.y = (scr[1] - size) / 2
+        lp.alpha = 0.75f               // hanya bubble yang agak transparan
+        lp.title = "NexFpsBubble"
+        v.setOnTouchListener { _, e -> onBubbleTouch(e) }
+        try {
+            wm.addView(v, lp)
+            bubbleView = v
+            bubbleLp = lp
+        } catch (e: Exception) {
+            stopSelf()
+        }
+    }
+
+    private fun removeBubble() {
+        val v = bubbleView ?: return
+        try {
+            wm.removeViewImmediate(v)
+        } catch (e: Exception) {
+        }
+        bubbleView = null
+        bubbleLp = null
+    }
+
+    /** Geser bebas ke mana saja; sentuhan singkat tanpa bergeser dianggap klik. */
+    private fun onBubbleTouch(e: MotionEvent): Boolean {
+        val lp = bubbleLp ?: return false
+        val v = bubbleView ?: return false
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                bubbleMoved = false
+                bubbleDownX = e.rawX
+                bubbleDownY = e.rawY
+                bubbleStartX = lp.x
+                bubbleStartY = lp.y
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = e.rawX - bubbleDownX
+                val dy = e.rawY - bubbleDownY
+                if (!bubbleMoved && hypot(dx, dy) > ViewConfiguration.get(this).scaledTouchSlop) bubbleMoved = true
+                if (bubbleMoved) {
+                    val scr = screenSize()
+                    lp.x = (bubbleStartX + dx).toInt().coerceIn(0, max(0, scr[0] - lp.width))
+                    lp.y = (bubbleStartY + dy).toInt().coerceIn(0, max(0, scr[1] - lp.height))
+                    try {
+                        wm.updateViewLayout(v, lp)
+                    } catch (ex: Exception) {
+                    }
+                }
+            }
+            MotionEvent.ACTION_UP -> if (!bubbleMoved) onBubbleClick()
+        }
+        return true
+    }
+
+    private fun onBubbleClick() {
+        val b = bubbleView ?: return
+        if (!bubbleRecording) {
+            // Mulai: hijau + ikon Play, mulai rekam, HUD muncul lewat loop.
+            resetSampler = true
+            bubbleRecording = true
+            b.setRecording(true)
+        } else {
+            // Berhenti: merah polos, HUD hilang, rekam dihentikan dan disimpan.
+            val before = SessionStore.items.value.firstOrNull()?.id
+            synchronized(recLock) {
+                bubbleRecording = false
+                recorder.finish()
+            }
+            b.setRecording(false)
+            hide()
+            val saved = SessionStore.items.value.firstOrNull()?.id != before
+            Toast.makeText(
+                this,
+                if (saved) "Riwayat telah tersimpan" else "Sesi terlalu singkat, tidak disimpan",
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
@@ -339,6 +480,7 @@ class OverlayService : Service() {
         scope.cancel()
         recorder.finish()
         hide()
+        removeBubble()
         _running.value = false
         super.onDestroy()
     }

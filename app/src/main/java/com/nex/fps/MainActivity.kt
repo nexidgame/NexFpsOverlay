@@ -6,6 +6,9 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -22,13 +25,14 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var ui: UiState
     private var pendingStart = false
+    private var pendingBubble = false
 
     private val notifLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
             ui.refresh(this)
             if (pendingStart) {
                 pendingStart = false
-                startOverlayNow()   // notifikasi opsional: layanan tetap berjalan walau ditolak
+                startOverlayNow(pendingBubble)   // notifikasi opsional: layanan tetap berjalan walau ditolak
             }
         }
 
@@ -45,6 +49,7 @@ class MainActivity : ComponentActivity() {
 
         val actions = Actions(
             toggleOverlay = { toggleOverlay() },
+            startBubble = { startBubbleMode() },
             requestShizuku = { ShizukuHelper.requestPermission() },
             openShizukuDownload = { openUrl("https://shizuku.rikka.app/download/") },
             openShizukuApp = { openShizukuApp() },
@@ -69,6 +74,30 @@ class MainActivity : ComponentActivity() {
             OverlayService.stop(this)
             return
         }
+        startWithChecks(false)
+    }
+
+    /** Tekan-tahan tombol Mulai: getar singkat, lalu jalankan layanan dalam mode bubble. */
+    private fun startBubbleMode() {
+        if (OverlayService.running.value) return
+        vibrateShort()
+        startWithChecks(true)
+    }
+
+    private fun vibrateShort() {
+        try {
+            val vib = if (Build.VERSION.SDK_INT >= 31) {
+                (getSystemService(VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(VIBRATOR_SERVICE) as Vibrator
+            }
+            vib.vibrate(VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE))
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun startWithChecks(bubble: Boolean) {
         if (!Settings.canDrawOverlays(this)) {
             toast("Izinkan \"Tampil di atas aplikasi lain\" dulu.")
             openOverlaySettings()
@@ -87,15 +116,16 @@ class MainActivity : ComponentActivity() {
         if (ui.cfg.apps.isEmpty()) toast("Belum ada aplikasi yang dipilih di daftar bawah.")
         if (Build.VERSION.SDK_INT >= 33 && !ui.notifGranted) {
             pendingStart = true
+            pendingBubble = bubble
             notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             return
         }
-        startOverlayNow()
+        startOverlayNow(bubble)
     }
 
-    private fun startOverlayNow() {
+    private fun startOverlayNow(bubble: Boolean = false) {
         ShizukuHelper.bindIfPossible()
-        OverlayService.start(this)
+        OverlayService.start(this, bubble)
     }
 
     private fun openUrl(url: String) {

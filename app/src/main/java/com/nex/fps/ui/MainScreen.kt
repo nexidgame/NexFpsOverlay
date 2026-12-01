@@ -11,7 +11,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
@@ -140,6 +142,7 @@ class UiState(private val prefs: Prefs) {
 
 class Actions(
     val toggleOverlay: () -> Unit,
+    val startBubble: () -> Unit,
     val requestShizuku: () -> Unit,
     val openShizukuDownload: () -> Unit,
     val openShizukuApp: () -> Unit,
@@ -383,6 +386,7 @@ private fun GhSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
 // Tab 1: Monitor
 // ======================================================================
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MonitorTab(ui: UiState, actions: Actions) {
     val shiz by ShizukuHelper.state.collectAsState()
@@ -440,7 +444,10 @@ private fun MonitorTab(ui: UiState, actions: Actions) {
                         else Brush.linearGradient(listOf(GhBlue, GhCyan))
                     )
                     .border(1.dp, if (running) GhRed else Color.Transparent, shape)
-                    .clickable(onClick = actions.toggleOverlay)
+                    .combinedClickable(
+                        onClick = actions.toggleOverlay,
+                        onLongClick = { if (!running) actions.startBubble() }   // tekan-tahan: mode bubble
+                    )
                     .padding(horizontal = 26.dp),
                 contentAlignment = Alignment.Center
             ) {
