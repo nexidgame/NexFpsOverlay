@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
@@ -99,6 +100,9 @@ class OverlayService : Service() {
     private var bubbleDownY = 0f
     private var bubbleStartX = 0
     private var bubbleStartY = 0
+    private var bubbleFx = 0.5f          // posisi bubble sebagai pecahan layar (0,5 = tengah)
+    private var bubbleFy = 0.5f
+    private var bubbleDragging = false
 
     override fun onCreate() {
         super.onCreate()
@@ -151,7 +155,7 @@ class OverlayService : Service() {
                 val loaded = prefs.load()
                 if (bubbleMode && !bubbleRecording) {
                     // Mode bubble siaga: tidak mengukur, HUD tersembunyi.
-                    withContext(Dispatchers.Main) { hide() }
+                    withContext(Dispatchers.Main) { hide(); syncBubble() }
                     delay(300L)
                     continue
                 }
@@ -176,6 +180,7 @@ class OverlayService : Service() {
                 }
                 withContext(Dispatchers.Main) {
                     if (bubbleMode && !bubbleRecording) hide() else render(cfg, tick)
+                    syncBubble()
                 }
                 delay(if (tick.active) 1000L else 2000L)
             }
@@ -237,8 +242,8 @@ class OverlayService : Service() {
         )
         lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         lp.gravity = Gravity.TOP or Gravity.START
-        lp.x = (scr[0] - size) / 2     // tepat di tengah layar
-        lp.y = (scr[1] - size) / 2
+        lp.x = (bubbleFx * max(0, scr[0] - size)).toInt()   // awal: tepat di tengah layar
+        lp.y = (bubbleFy * max(0, scr[1] - size)).toInt()
         lp.alpha = 0.75f               // hanya bubble yang agak transparan
         lp.title = "NexFpsBubble"
         v.setOnTouchListener { _, e -> onBubbleTouch(e) }
@@ -249,6 +254,29 @@ class OverlayService : Service() {
         } catch (e: Exception) {
             stopSelf()
         }
+    }
+
+    /** Tempatkan ulang bubble menurut pecahan layar (mis. setelah layar diputar ke landscape). */
+    private fun syncBubble() {
+        val lp = bubbleLp ?: return
+        val v = bubbleView ?: return
+        if (bubbleDragging) return
+        val scr = screenSize()
+        val nx = (bubbleFx * max(0, scr[0] - lp.width)).toInt()
+        val ny = (bubbleFy * max(0, scr[1] - lp.height)).toInt()
+        if (nx != lp.x || ny != lp.y) {
+            lp.x = nx
+            lp.y = ny
+            try {
+                wm.updateViewLayout(v, lp)
+            } catch (e: Exception) {
+            }
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        bubbleView?.post { syncBubble() }
     }
 
     private fun removeBubble() {
@@ -267,6 +295,7 @@ class OverlayService : Service() {
         val v = bubbleView ?: return false
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                bubbleDragging = true
                 bubbleMoved = false
                 bubbleDownX = e.rawX
                 bubbleDownY = e.rawY
@@ -287,7 +316,16 @@ class OverlayService : Service() {
                     }
                 }
             }
-            MotionEvent.ACTION_UP -> if (!bubbleMoved) onBubbleClick()
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                bubbleDragging = false
+                if (bubbleMoved) {
+                    val scr = screenSize()
+                    bubbleFx = lp.x.toFloat() / max(1, scr[0] - lp.width)
+                    bubbleFy = lp.y.toFloat() / max(1, scr[1] - lp.height)
+                } else if (e.actionMasked == MotionEvent.ACTION_UP) {
+                    onBubbleClick()
+                }
+            }
         }
         return true
     }
