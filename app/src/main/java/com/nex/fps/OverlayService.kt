@@ -100,11 +100,8 @@ class OverlayService : Service() {
     private var bubbleDownY = 0f
     private var bubbleStartX = 0
     private var bubbleStartY = 0
-    // Selama belum digeser, bubble selalu di tengah layar (portrait maupun landscape).
-    // Setelah digeser, posisinya (piksel) tetap sama di kedua orientasi.
-    private var bubbleUserMoved = false
-    private var bubbleSavedX = 0
-    private var bubbleSavedY = 0
+    private var bubbleFx = 0.5f          // posisi bubble sebagai pecahan layar (0,5 = tengah)
+    private var bubbleFy = 0.5f
     private var bubbleDragging = false
 
     override fun onCreate() {
@@ -245,8 +242,8 @@ class OverlayService : Service() {
         )
         lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         lp.gravity = Gravity.TOP or Gravity.START
-        lp.x = max(0, scr[0] - size) / 2   // awal: tepat di tengah layar
-        lp.y = max(0, scr[1] - size) / 2
+        lp.x = (bubbleFx * max(0, scr[0] - size)).toInt()   // awal: tepat di tengah layar
+        lp.y = (bubbleFy * max(0, scr[1] - size)).toInt()
         lp.alpha = 0.75f               // hanya bubble yang agak transparan
         lp.title = "NexFpsBubble"
         v.setOnTouchListener { _, e -> onBubbleTouch(e) }
@@ -259,17 +256,14 @@ class OverlayService : Service() {
         }
     }
 
-    /** Tempatkan ulang bubble setelah layar berputar: tengah bila belum digeser, atau posisi yang sama. */
+    /** Tempatkan ulang bubble menurut pecahan layar (mis. setelah layar diputar ke landscape). */
     private fun syncBubble() {
         val lp = bubbleLp ?: return
         val v = bubbleView ?: return
         if (bubbleDragging) return
         val scr = screenSize()
-        val maxX = max(0, scr[0] - lp.width)
-        val maxY = max(0, scr[1] - lp.height)
-        // Sudah digeser: posisi persis sama (tanpa dihitung ulang dari ukuran layar).
-        val nx = if (bubbleUserMoved) bubbleSavedX else maxX / 2
-        val ny = if (bubbleUserMoved) bubbleSavedY else maxY / 2
+        val nx = (bubbleFx * max(0, scr[0] - lp.width)).toInt()
+        val ny = (bubbleFy * max(0, scr[1] - lp.height)).toInt()
         if (nx != lp.x || ny != lp.y) {
             lp.x = nx
             lp.y = ny
@@ -305,9 +299,8 @@ class OverlayService : Service() {
                 bubbleMoved = false
                 bubbleDownX = e.rawX
                 bubbleDownY = e.rawY
-                val scr0 = screenSize()
-                bubbleStartX = lp.x.coerceIn(0, max(0, scr0[0] - lp.width))
-                bubbleStartY = lp.y.coerceIn(0, max(0, scr0[1] - lp.height))
+                bubbleStartX = lp.x
+                bubbleStartY = lp.y
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = e.rawX - bubbleDownX
@@ -326,9 +319,9 @@ class OverlayService : Service() {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 bubbleDragging = false
                 if (bubbleMoved) {
-                    bubbleUserMoved = true
-                    bubbleSavedX = lp.x
-                    bubbleSavedY = lp.y
+                    val scr = screenSize()
+                    bubbleFx = lp.x.toFloat() / max(1, scr[0] - lp.width)
+                    bubbleFy = lp.y.toFloat() / max(1, scr[1] - lp.height)
                 } else if (e.actionMasked == MotionEvent.ACTION_UP) {
                     onBubbleClick()
                 }
