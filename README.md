@@ -57,6 +57,7 @@ Selesai. Pilih aplikasi di daftar bawah, tekan **Mulai overlay**, lalu buka apli
   - **Seperti gambar**: panel dengan lingkaran indikator, warnanya mengikuti beban (hijau, kuning, oranye, merah), lengkap dengan MHz dan resolusi.
 - **Per aplikasi**: overlay hanya muncul saat salah satu aplikasi yang kamu centang sedang dibuka.
 - Ringan: satu perintah shell per detik, tampilan digambar langsung di Canvas, tidak mengambil sentuhan (sentuhan tembus ke game).
+- **Mode Bubble** (tekan-tahan tombol **Mulai**): tombol mengambang yang bisa digeser bebas untuk memulai dan menghentikan rekaman langsung dari atas game. Lihat bagian *Mode Bubble* di bawah.
 - Tema putih dengan biru soft modern.
 
 ## Cara pakai
@@ -67,6 +68,22 @@ Selesai. Pilih aplikasi di daftar bawah, tekan **Mulai overlay**, lalu buka apli
 3. Centang aplikasi atau game yang ingin dipantau.
 4. Tekan **Mulai overlay**, lalu buka game. Overlay muncul otomatis dan hilang saat kamu keluar dari game.
 5. Untuk berhenti, tekan **Hentikan** atau tombol *Hentikan* di notifikasi.
+
+## Mode Bubble (tekan-tahan tombol Mulai)
+
+Mode ini **hanya berlaku saat tombol Mulai ditekan dan ditahan**. Klik biasa pada **Mulai** tetap berjalan seperti semula.
+
+1. Pastikan sakelar **Rekam** di tab **Riwayat** sudah aktif, dan game sudah dicentang di tab **Aplikasi**.
+2. **Tekan-tahan Mulai**. Ponsel bergetar singkat, lalu muncul **bubble merah** polos tepat di tengah layar. Bubble bisa digeser bebas ke mana saja. Ukurannya sama dengan lingkaran pada metrik HUD (52 dp) dan agak transparan (alpha 0,75). Hanya bubble yang transparan, HUD tidak.
+3. Buka game, lalu **klik bubble sekali (Mulai)**: bubble berubah **hijau** dengan ikon Play bergaya futuristik, rekaman dimulai, dan HUD muncul.
+4. **Klik bubble lagi (Berhenti)**: bubble kembali merah polos tanpa ikon, HUD disembunyikan, rekaman dihentikan, dan muncul tulisan **\"Riwayat telah tersimpan\"**.
+
+Catatan:
+- Bila sakelar **Rekam** di Riwayat belum aktif, klik bubble merah hanya memunculkan peringatan **\"Aktifkan rekam dulu di Riwayat\"** dan rekaman tidak dimulai.
+- Sesi di bawah 10 detik tidak disimpan. Bila kamu berhenti sebelum itu, yang muncul **\"Sesi terlalu singkat, tidak disimpan\"**.
+- HUD dan rekaman hanya berjalan saat game yang dicentang sedang di layar, sama seperti mode biasa.
+- Tekan-tahan diabaikan bila layanan sudah berjalan (tombol sudah berganti menjadi **Hentikan**). Tombol **Hentikan** di aplikasi atau notifikasi juga menghapus bubble.
+- Mode ini memakai izin **Getar** (`VIBRATE`) untuk efek getar singkat.
 
 ## Cara kerja dan batasan
 
@@ -146,8 +163,9 @@ NexFpsOverlay/
 |   |-- assets/probe_gpu.sh          Daftar jalur sysfs GPU
 |   |-- java/com/nex/fps/
 |   |   |-- MainActivity.kt          Layar utama + izin
-|   |   |-- OverlayService.kt        Layanan latar depan + jendela overlay
+|   |   |-- OverlayService.kt        Layanan latar depan + jendela overlay + bubble
 |   |   |-- OverlayView.kt           Gambar overlay (teks / lingkaran)
+|   |   |-- BubbleView.kt            Bubble mengambang (merah polos / hijau + ikon Play)
 |   |   |-- Sampler.kt               Satu perintah shell per siklus
 |   |   |-- Metrics.kt               Pengurai keluaran shell
 |   |   |-- ShizukuHelper.kt         Status, izin, dan eksekusi lewat Shizuku
@@ -169,6 +187,8 @@ NexFpsOverlay/
 | GPU tampil `--%` | Perangkat tidak membuka data GPU. Ini batasan perangkat. |
 | Shizuku berhenti sendiri | Normal setelah restart pada ponsel tanpa root. Mulai lagi lewat Debugging nirkabel. |
 | Overlay hilang di game tertentu | Beberapa game menutupi jendela overlay. Coba posisi atau gaya lain. |
+| Klik bubble merah hanya muncul peringatan | Aktifkan sakelar **Rekam** di tab Riwayat, lalu klik bubble lagi. |
+| Bubble tidak muncul saat tekan-tahan Mulai | Pastikan izin overlay dan Shizuku sudah beres, dan layanan belum berjalan (tombol masih bertuliskan *Mulai*). |
 | Posisi Bebas tidak bisa digeser | Pilih *Bebas (geser sendiri)*, lalu buka aplikasi yang dicentang. Panel hanya muncul (dan bisa digeser) saat aplikasi terpilih sedang dibuka. |
 
 ## Lisensi
@@ -181,7 +201,7 @@ Tab **Riwayat** menyimpan hingga 5 sesi pengujian terakhir (mis. "28 Nov, 06:30 
 Tiap sesi berisi Avg FPS, 5% Low FPS, Frametime (ms), Max Temperature (°C), dan Average Power (W)
 beserta grafiknya. Ketuk kartu angka untuk mengganti grafik, sentuh/geser grafik untuk melihat nilai per detik.
 
-- Sakelar **Rekam** menyalakan/mematikan perekaman. Sesi di bawah 10 detik tidak disimpan.
+- Sakelar **Rekam** menyalakan/mematikan perekaman. Sesi di bawah 10 detik tidak disimpan. Mode Bubble juga mensyaratkan sakelar ini aktif.
 - **✕** menghapus satu sesi, **Hapus Semua** (ketuk dua kali) mengosongkan riwayat.
 - Suhu = nilai tertinggi dari thermal zone dan baterai; daya = arus x tegangan baterai
   (daya total perangkat, bukan hanya SoC). Bila sensor tidak ada, grafiknya menampilkan "tidak tersedia".
