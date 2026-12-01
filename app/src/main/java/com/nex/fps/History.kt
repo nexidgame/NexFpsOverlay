@@ -252,7 +252,7 @@ class SessionRecorder(private val ctx: Context) {
         }
         frameMs.add(if (t.frames.isNotEmpty()) sum / 1e6f / t.frames.size else 0f)
 
-        // Per tick (1 detik): FPS puncak/terendah dari frametime terkecil/terbesar, smoothness, dan varian.
+        // Per tick (1 detik): FPS puncak/terendah, smoothness, dan varian.
         val n = t.frames.size
         if (n > 0) {
             var mn = Long.MAX_VALUE
@@ -269,8 +269,9 @@ class SessionRecorder(private val ctx: Context) {
             val mean = sumD / n
             val variance = maxOf(0.0, sumSq / n - mean * mean)
             sumSqMs += sumSq
-            fpsMaxL.add(1000f / (mn / 1e6f))
-            fpsMinL.add(1000f / (mx / 1e6f))
+            // FPS puncak/terendah = FPS per detik (jumlah frame dalam 1 detik), bukan dari satu jarak frame.
+            fpsMaxL.add(t.data.fps.toFloat())
+            fpsMinL.add(t.data.fps.toFloat())
             if (n >= 2 && mean > 0.0) {
                 smoothL.add((100.0 * (1.0 - minOf(1.0, Math.sqrt(variance) / mean))).toFloat())
                 varL.add(variance.toFloat())
