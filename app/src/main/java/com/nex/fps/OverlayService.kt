@@ -295,6 +295,11 @@ class OverlayService : Service() {
     private fun onBubbleClick() {
         val b = bubbleView ?: return
         if (!bubbleRecording) {
+            // Mode rekam di tab Riwayat harus aktif dulu; bila belum, bubble tetap merah.
+            if (!prefs.load().record) {
+                Toast.makeText(this, "Aktifkan rekam dulu di Riwayat", Toast.LENGTH_SHORT).show()
+                return
+            }
             // Mulai: hijau + ikon Play, mulai rekam, HUD muncul lewat loop.
             resetSampler = true
             bubbleRecording = true
